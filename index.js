@@ -12,6 +12,7 @@ const UUID_REGEX = /^[0-9a-f]{8}-([0-9a-f]{4}-){3}[0-9a-f]{12}$/;
 const USERNAME_REGEX = /^[a-zA-Z0-9_]{3,10}$/;
 const PROOF_REGEX = /^[0-9a-f]{128}$/;
 const SYNC_TIMEOUT = 1000 * 60 * 60; // 1 hour
+const BACKUP_TIMEOUT = 1000 * 60 * 60 * 24; // 24 hours
 
 function checkProof(identity, proof, content) {
   const key = crypto.createPublicKey({ "key": Buffer.from(identity, "base64"), "type": "spki", "format": "der" });
@@ -28,7 +29,8 @@ function checkProof(identity, proof, content) {
       { "name": "ownerId", "maxLength": 60 },
       { "name": "ownerUsername", "maxLength": 10 },
       { "name": "lockId", "maxLength": 36 },
-      { "name": "lastSyncTimestamp", "maxLength": 20 }
+      { "name": "lastSyncTimestamp", "maxLength": 20 },
+      { "name": "lastBackupTimestamp", "maxLength": 20 }
     ]
   });
 
@@ -80,8 +82,11 @@ function checkProof(identity, proof, content) {
       const gen = fs.readFileSync(`./saves/${uuid}/gen`).toString("base64");
       const info = fs.readFileSync(`./saves/${uuid}/info`).toString("base64");
       const world = fs.readFileSync(`./saves/${uuid}/world`).toString("base64");
-      const backup = zlib.gzipSync(JSON.stringify({ map, gen, info, world }));
-      fs.writeFileSync(`./saves/${uuid}/backup_${req.timestamp}.json.gz`, backup);
+      if (req.timestamp - l.lastBackupTimestamp > BACKUP_TIMEOUT) {
+        const datename = (new Date(req.timestamp)).toISOString().split(".")[0].replaceAll(/[^0-9]/g, "-");
+        const backup = zlib.gzipSync(JSON.stringify({ map, gen, info, world }));
+        fs.writeFileSync(`./saves/${uuid}/backup_${datename}.json.gz`, backup);
+      }
       return { lockId, map, gen, info, world };
     });
     if (data == null) return res.failure();
